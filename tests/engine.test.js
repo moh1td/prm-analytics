@@ -1,9 +1,12 @@
 // Run with: node --test "tests/*.test.js"
 const test = require("node:test"), assert = require("node:assert"), fs = require("fs"), path = require("path"), { execFileSync } = require("child_process");
 const root = path.join(__dirname, "..");
-const { create, monday } = require("../assets/engine.js");
-global.window = {}; eval(fs.readFileSync(path.join(root, "assets/data.js"), "utf8"));
-const E = create(window.PRM_DATA, window.PRM_METRICS), K = E.metrics.kpis;
+const { create, monday } = require("../assets/engine.js"), L = require("../assets/loader.js");
+// Tests use freshly generated sample data, not data/prm_daily.csv, so updating that file never breaks them.
+const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "prm-")); execFileSync("python3", [path.join(root, "src/generate_data.py"), dir]);
+global.window = {}; eval(fs.readFileSync(path.join(root, "assets/metrics.js"), "utf8"));
+const M = window.PRM_METRICS, F = M.fields, read = (f) => L.parse(fs.readFileSync(path.join(dir, f), "utf8"), F), base = read("prm_daily.csv").rows, next = read("next_week.csv").rows;
+const E = create(L.pack(base, F), M), K = M.kpis;
 const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-6, `${m || ""} ${a} vs ${b}`);
 const lastW = E.keys.W.at(-1), prevW = E.keys.W.at(-2), lastM = E.keys.M.at(-1);
 
@@ -52,7 +55,32 @@ test("a late courier shows as a city problem, a clinic drop as a clinic problem"
 });
 
 test("engine and SQL give the same monthly rates", () => {
-  const rows = JSON.parse(execFileSync("python3", [path.join(root, "src/run_sql.py"), "--json", "01_monthly_kpis_by_clinic"], { encoding: "utf8" }));
+  const rows = JSON.parse(execFileSync("python3", [path.join(root, "src/run_sql.py"), "--json", "01_monthly_kpis_by_clinic"], { encoding: "utf8", env: { ...process.env, PRM_DATA_DIR: dir } }));
   assert.equal(rows.length, 12 * E.keys.M.length);
   for (const r of rows) { const t = E.totals("M", r.month, { clinic: r.clinic }); for (const k of ["b2d", "d2p", "e2b", "review", "sla"]) assert.equal(E.rate(t, k).toFixed(2), r[k].toFixed(2), r.clinic + r.month + k); }
 });
+
+test("adding a week moves the dashboard on, and Pearl Square recovers", () => {
+  const m = L.merge(base, next); assert.deepEqual([m.added, m.changed], [24 * 7, 0]); assert.deepEqual(L.check(m.rows, M), []);
+  const N = create(L.pack(m.rows, F), M); assert.equal(N.dates.at(-1), "2026-12-05"); assert.equal(N.keys.W.at(-1), "2026-11-30");
+  const b2d = (X) => X.rate(X.totals("W", X.keys.W.at(-1), { clinic: "Pearl Square" }), "b2d"); assert.ok(b2d(N) > b2d(E) + 8, `${b2d(E)} -> ${b2d(N)}`);
+});
+
+test("a correction replaces that PRM's day and nothing else", () => {
+  const r = { ...base[0], task_closed: 0, task_overdue: 0 }, m = L.merge(base, [r]);
+  assert.deepEqual([m.added, m.changed, m.rows.length], [0, 1, base.length]);
+  const a = create(L.pack(m.rows, F), M).totals("M", "2026-04"), b = E.totals("M", "2026-04");
+  assert.equal(b.task_closed - a.task_closed, base[0].task_closed); assert.equal(a.appt_booked, b.appt_booked);
+});
+
+test("rows pasted from a sheet read the same as the CSV, with Indian dates", () => {
+  const day = next.slice(0, 24), text = L.toText(day, F, "\t").replaceAll("2026-11-29", "29/11/2026"); assert.deepEqual(L.parse(text, F).rows, day);
+});
+
+test("bad data is refused with a clear reason", () => {
+  const one = (change) => L.toText([{ ...base[0], ...change }], F), first = (t) => L.parse(t, F).errors[0] || L.check(L.parse(t, F).rows, M)[0];
+  assert.match(first(one({ date: "31/02/2026" })), /not a date/); assert.match(first(one({ appt_booked: "ten" })), /whole number/); assert.match(first(one({ appt_booked: -1 })), /whole number/);
+  assert.match(first(one({ appt_booked: 99 })), /add up/); assert.match(first("date,city\n2026-01-01,Pune"), /Missing/); assert.match(L.check([base[0], base[0]], M)[0], /twice/);
+});
+
+test("the browser and Python run the same data checks", () => assert.deepEqual(L.check(base, M), []));

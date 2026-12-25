@@ -25,6 +25,15 @@ Every one of the 81 line items opens from city to clinic to PRM, by day, week or
 
 ![PRM scorecard](docs/compare.png)
 
+## It runs on live data
+
+The dashboard reads `data/prm_daily.csv` each time it opens and recalculates everything in the browser. Nothing on the page is a fixed picture. There are two ways to update it:
+
+1. **In the page.** Click **Update data**, then choose a CSV or paste rows from Google Sheets or Excel. Try it with `data/next_week.csv`: Pearl Square's show-up recovers. These rows stay in your browser only.
+2. **For everyone.** Replace or extend `data/prm_daily.csv` in this repository. The page picks up the new file when it is opened or reloaded, and checks again every five minutes while it is open.
+
+Each update is checked first: headings, dates, whole numbers, duplicates, and that the parts add up. Bad data is refused with the row and the reason. GitHub Actions runs the same checks on every change.
+
 ## Design decisions
 
 - **Colour rule.** Green meets the target, yellow is at least 90% of it, red is below that. Each colour also has a shape, so it works without colour vision.
@@ -39,11 +48,11 @@ The data generator plants eight situations, such as a clinic whose show-up drops
 
 ## Run it
 
-Open `index.html` in a browser. To rebuild and test (Python 3.10+, Node 22+, no packages to install):
+Open `index.html` in a browser, or run `python3 -m http.server` in this folder so that it reads the CSV directly. To rebuild and test (Python 3.10+, Node 22+, no packages to install):
 
 ```
 python3 src/define_metrics.py      # line items, formulas, targets -> metrics.json
-python3 src/generate_data.py       # synthetic daily counts -> data/prm_daily.csv
+python3 src/generate_data.py       # resets data/ to the synthetic sample
 python3 src/build.py               # data checks, then assets/data.js
 python3 src/run_sql.py             # the four SQL analyses
 node --test "tests/*.test.js"
@@ -52,6 +61,8 @@ node --test "tests/*.test.js"
 | Path | What it holds |
 |---|---|
 | `src/define_metrics.py` | The single definition of every metric |
+| `data/prm_daily.csv` | One row for each PRM and day: the only file to update |
+| `assets/loader.js` | Reads, checks and merges new data |
 | `assets/engine.js` | Calculations: rates, control limits, change breakdown, score, findings |
 | `assets/app.js` | The page |
 | `sql/` | Joins, window functions and ranking on the same data |
@@ -60,7 +71,8 @@ node --test "tests/*.test.js"
 
 - Reminder calls and show-up are linked in the data, but that does not prove the call causes the visit.
 - The normal range assumes patients behave independently, so it is a guide, not a verdict.
-- Reasons are saved in the browser. A live version would need a shared database and sign-in.
+- Reasons and rows added in the page are saved in that browser. Sharing them across a team would need a database and sign-in.
+- This repository is public, so never put real company or patient data in it.
 
 ## My role
 

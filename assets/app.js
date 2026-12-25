@@ -1,9 +1,10 @@
 /* PRM Analytics: the page. All numbers come from engine.js. */
 (function () {
-  const E = window.PRMEngine.create(window.PRM_DATA, window.PRM_METRICS), M = E.metrics, K = M.kpis;
+  const M = window.PRM_METRICS, K = M.kpis, L = window.PRMLoader, F = M.fields;
+  let E, LAST;                                                  // rebuilt every time the data changes
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const S = { g: "W", scope: {}, tab: "overview", kpi: "b2d", open: new Set(), sort: "score", pair: "ask|review" };
-  const LAST = E.dates.at(-1), MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+  const MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
   const DAYS_KPI = new Set(["audit", "cash", "attendance"]);       // counted in days, so volume is small by nature
   const f1 = (v) => (v === null || v === undefined ? "–" : v.toFixed(1) + "%"), f0 = (v) => Math.round(v).toLocaleString("en-IN");
   const signed = (v, d = 1) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d);
@@ -190,6 +191,65 @@
   const show = (e) => { const el = e.target.closest?.("[data-tip]"); if (!el) return tip.classList.remove("on"); tip.textContent = el.dataset.tip; const r = el.getBoundingClientRect(), x = e.clientX || r.left, y = e.clientY || r.bottom; tip.classList.add("on"); tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, x + 14)) + "px"; tip.style.top = (y + 18 + tip.offsetHeight > innerHeight ? y - tip.offsetHeight - 12 : y + 18) + "px"; };
   document.addEventListener("pointermove", show); document.addEventListener("focusin", show); document.addEventListener("click", show); document.addEventListener("scroll", () => tip.classList.remove("on"), true);
   function draw() { filters(); ({ overview, lines, compare, method })[S.tab]($("#main")); count(); }
-  let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; draw(); } });
-  draw();
+  let w = innerWidth; addEventListener("resize", () => { if (E && innerWidth !== w) { w = innerWidth; draw(); } });
+
+  /* ---------- data: the shared CSV, plus rows added in this browser ---------- */
+  const FILE = "data/prm_daily.csv", full = (d) => day(d) + " " + d.slice(0, 4), many = (n, s) => `${f0(n)} ${s}${n === 1 ? "" : "s"}`;
+  let base = [], baseText = null, mine = null, ready = null;     // mine = { replace, rows, at }
+  const store = (mode, run) => new Promise((ok) => { try { const o = indexedDB.open("prm-analytics", 1); o.onupgradeneeded = () => o.result.createObjectStore("kv"); o.onerror = () => ok(null); o.onsuccess = () => { try { const r = run(o.result.transaction("kv", mode).objectStore("kv")); r.onsuccess = () => ok(mode === "readonly" ? r.result : true); r.onerror = () => ok(null); } catch (e) { ok(null); } }; } catch (e) { ok(null); } });
+  const current = () => (!mine ? base : mine.replace ? mine.rows : L.merge(base, mine.rows).rows);
+
+  function use(rows) {
+    E = window.PRMEngine.create(L.pack(rows, F), M); LAST = E.dates.at(-1);
+    const s = S.scope; if (!E.roster.some((r) => (!s.city || r.city === s.city) && (!s.clinic || r.clinic === s.clinic) && (!s.prm || r.prm === s.prm))) S.scope = {};
+    $("#asOf").textContent = `Data to ${full(LAST)}${mine ? ", including rows you added" : ", all synthetic"}.`;
+    draw();
+  }
+
+  async function readFile() {
+    try {
+      const r = await fetch(FILE, { cache: "no-cache" }); if (!r.ok) throw 0;
+      const text = await r.text(); if (text === baseText) return false;
+      const p = L.parse(text, F), bad = p.errors.concat(p.errors.length ? [] : L.check(p.rows, M));
+      if (bad.length) { console.error("prm_daily.csv was not loaded:", bad.slice(0, 10)); if (base.length) return false; throw 0; }   // keep the last good data
+      baseText = text; base = p.rows; return true;
+    } catch (e) {
+      if (base.length) return false;
+      await new Promise((ok) => { const s = document.createElement("script"); s.src = "assets/data.js"; s.onload = s.onerror = ok; document.body.append(s); });
+      if (window.PRM_DATA) base = L.unpack(window.PRM_DATA); return base.length > 0;
+    }
+  }
+
+  function preview() {
+    const text = $("#dText").value, replace = $("[name=dMode]:checked").value === "replace", out = $("#dResult"); ready = null; $("#dApply").disabled = true; out.replaceChildren();
+    if (!text.trim()) return;
+    const say = (cls, head, list = []) => { const b = document.createElement("div"); b.className = "note " + cls; const h = document.createElement("b"); h.textContent = head; b.append(h); if (list.length) { const u = document.createElement("ul"); list.forEach((x) => { const li = document.createElement("li"); li.textContent = x; u.append(li); }); b.append(u); } out.append(b); };
+    const p = L.parse(text, F), next = replace ? { rows: p.rows, added: p.rows.length, changed: 0 } : L.merge(current(), p.rows), seen = new Set(), twice = p.rows.filter((r) => { const k = r.date + r.prm, d = seen.has(k); seen.add(k); return d; }).map((r) => `${r.date} ${r.prm}: appears twice`);
+    const bad = p.errors.length ? p.errors : [...new Set([...twice, ...L.check(next.rows, M)])];
+    if (bad.length) return say("bad", `Not applied. ${many(bad.length, "problem")} to fix:`, bad.slice(0, 6).concat(bad.length > 6 ? [`and ${bad.length - 6} more`] : []));
+    const ds = p.rows.map((r) => r.date).sort(), names = new Set(current().map((r) => r.prm)), fresh = [...new Set(p.rows.map((r) => r.prm))].filter((n) => !names.has(n));
+    say("good", `Checks passed: ${many(p.rows.length, "row")}, ${full(ds[0])} to ${full(ds.at(-1))}`, [replace ? "These rows will replace all current data" : `${many(next.added, "row")} added, ${many(next.changed, "row")} updated`, ...(fresh.length && !replace ? [`New PRMs: ${fresh.slice(0, 6).join(", ")}${fresh.length > 6 ? " and more" : ""}`] : []), ...(p.blanks ? [`${many(p.blanks, "blank cell")} counted as 0`] : [])]);
+    ready = { replace, rows: p.rows }; $("#dApply").disabled = false;
+  }
+
+  $("#dataBtn").onclick = () => { $("#dNow").textContent = `Showing ${full(E.dates[0])} to ${full(LAST)}, ${E.roster.length} PRMs.${mine ? " Includes rows you added." : ""} Rows you add here are kept in this browser only.`; $("#dReset").hidden = !mine; $("#dResult").replaceChildren(); preview(); $("#data").showModal(); };
+  $("#dClose").onclick = () => $("#data").close();
+  $("#dText").oninput = preview; $$("[name=dMode]").forEach((r) => (r.onchange = preview));
+  $("#dFile").onchange = async (e) => { const f = e.target.files[0]; if (f) { $("#dText").value = await f.text(); preview(); } };
+  $("#dTemplate").onclick = async (e) => { const b = e.currentTarget, text = L.toText(current().filter((r) => r.date === LAST), F, "\t"); try { await navigator.clipboard.writeText(text); b.textContent = "Copied. Paste it into a sheet, then change the dates and numbers"; } catch (x) { $("#dText").value = text; preview(); b.textContent = "Copying is blocked here, so the template is in the box"; } };
+  $("#dApply").onclick = async () => {
+    if (!ready) return;
+    mine = ready.replace ? { replace: true, rows: ready.rows, at: Date.now() } : { replace: !!mine?.replace, rows: L.merge(mine?.rows || [], ready.rows).rows, at: Date.now() };
+    $("#dText").value = ""; $("#dFile").value = ""; $("#data").close(); use(current()); scrollTo(0, 0);
+    if (!(await store("readwrite", (s) => s.put(mine, "mine")))) $("#asOf").textContent += " This browser cannot save them, so they last until you close the page.";
+  };
+  $("#dReset").onclick = async () => { mine = null; $("#data").close(); use(base); await store("readwrite", (s) => s.delete("mine")); };
+
+  (async () => {
+    [, mine] = await Promise.all([readFile(), store("readonly", (s) => s.get("mine"))]); mine = mine || null;
+    if (mine && (mine.rows.some((r) => F.some((f) => typeof r[f] !== "number")) || L.check(current(), M).length)) mine = null;      // saved by an older version, or no longer fits the file
+    if (!current().length) { $("#main").innerHTML = "<p>The data could not be loaded. Reload the page to try again.</p>"; return; }
+    use(current());
+    setInterval(async () => { if (!document.hidden && !$("dialog[open]") && (await readFile())) use(current()); }, 5 * 60 * 1000);   // pick up a new CSV while the page is open
+  })();
 })();

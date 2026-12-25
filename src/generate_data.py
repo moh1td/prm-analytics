@@ -6,11 +6,12 @@ STORIES, so the analysis has something to find and can be checked against a know
 """
 import csv
 import random
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-START, END = date(2026, 4, 1), date(2026, 11, 28)
+START, END, NEXT = date(2026, 4, 1), date(2026, 11, 28), date(2026, 12, 5)
 rng = random.Random(7)
 
 CITIES = {"Bengaluru": ["Lakeside", "Garden Road", "Tech Park", "Old Market"],
@@ -61,7 +62,7 @@ def person(name):
 
 def day_row(p, d, city, clinic, state):
     r = {}
-    show = p["show"] - (.20 if clinic == "Pearl Square" and d >= date(2026, 11, 9) else 0)
+    show = p["show"] - (.20 if clinic == "Pearl Square" and date(2026, 11, 9) <= d <= END else 0)
     booked = max(0, round(rng.gauss(p["load"] * (1.15 if d.weekday() == 5 else 1), 2)))
     reached = binom(booked, p["reach"])
     # Patients who answer the reminder are likelier to come.
@@ -109,7 +110,7 @@ def main():
                 people.append({"city": city, "clinic": clinic, "prm": NAMES[i], "off": (6, 2)[k], "p": person(NAMES[i])}); i += 1
     template = day_row(people[0]["p"], START, "Pune", "River Bend", None)
     rows, d = [], START
-    while d <= END:
+    while d <= NEXT:
         for q in people:
             base = {"date": d.isoformat(), "city": q["city"], "clinic": q["clinic"], "prm": q["prm"]}
             if d.weekday() == q["off"]:
@@ -122,9 +123,13 @@ def main():
                 r = day_row(q["p"], d, q["city"], q["clinic"], None)
             rows.append({**base, **r})
         d += timedelta(days=1)
-    with open(ROOT / "data" / "prm_daily.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
-    print(f"prm_daily.csv: {len(rows)} rows, {len(rows[0])} columns, {len(people)} PRMs")
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "data"
+    cut = END.isoformat()
+    # next_week.csv carries on from the main file, to try an update with.
+    for name, part in [("prm_daily.csv", [r for r in rows if r["date"] <= cut]), ("next_week.csv", [r for r in rows if r["date"] > cut])]:
+        with open(out / name, "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(part)
+        print(f"{name}: {len(part)} rows, {len(rows[0])} columns, {len(people)} PRMs")
 
 
 if __name__ == "__main__":
