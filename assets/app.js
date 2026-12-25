@@ -1,0 +1,195 @@
+/* PRM Analytics: the page. All numbers come from engine.js. */
+(function () {
+  const E = window.PRMEngine.create(window.PRM_DATA, window.PRM_METRICS), M = E.metrics, K = M.kpis;
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const S = { g: "W", scope: {}, tab: "overview", kpi: "b2d", open: new Set(), sort: "score", pair: "ask|review" };
+  const LAST = E.dates.at(-1), MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+  const DAYS_KPI = new Set(["audit", "cash", "attendance"]);       // counted in days, so volume is small by nature
+  const f1 = (v) => (v === null || v === undefined ? "–" : v.toFixed(1) + "%"), f0 = (v) => Math.round(v).toLocaleString("en-IN");
+  const signed = (v, d = 1) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const ICON = { good: "●", mid: "▲", bad: "■" }, WORD = { good: "On target", mid: "Close", bad: "Behind" };
+  const icon = (st) => (st ? `<span class="g" aria-hidden="true">${ICON[st]}</span>` : "");
+  const chip = (st, text) => (st ? `<span class="st ${st}">${icon(st)}${text || WORD[st]}</span>` : '<span class="muted small">No target</span>');
+  const day = (d) => +d.slice(8) + " " + MON[+d.slice(5, 7) - 1];
+  const name = (b, g = S.g) => (g === "D" ? day(b) : g === "M" ? MON[+b.slice(5, 7) - 1] : "wk " + day(b));
+  const buckets = (n = 8) => E.keys[S.g].slice(-n).reverse();
+  const nowWord = () => ({ D: "Today", W: "This week", M: "This month" }[S.g]), unit = () => ({ D: "day", W: "week", M: "month" }[S.g]);
+  const scopeName = (s = S.scope) => (s.prm ? `${s.prm}, ${s.clinic}` : s.clinic || s.city || "All cities");
+  const T = (b, s = S.scope) => E.totals(S.g, b, s);
+  const setScope = (s) => { S.scope = s; S.open.clear(); draw(); };
+
+  /* ---------- drawing helpers ---------- */
+  const line = (pts) => pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("");
+  function spark(values) {
+    const v = values.filter((x) => x !== null); if (v.length < 2) return "<svg></svg>";
+    const lo = Math.min(...v), hi = Math.max(...v), y = (x) => 20 - (16 * (x - lo)) / (hi - lo || 1);
+    const pts = values.map((x, i) => (x === null ? null : [2 + (i * 112) / (values.length - 1), y(x)])).filter(Boolean), e = pts.at(-1);
+    return `<svg viewBox="0 0 118 24" preserveAspectRatio="none" aria-hidden="true"><path d="${line(pts)}" fill="none" stroke="var(--mute)" stroke-width="1.5" vector-effect="non-scaling-stroke"/><path d="M${e[0]} ${e[1]}h.01" stroke="var(--ink)" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  const ticks = (lo, hi, n = 4) => { const raw = (hi - lo) / n, st = [1, 2, 5, 10, 20, 25].find((s) => s >= raw) || 50, o = []; for (let t = Math.ceil(lo / st) * st; t <= hi + 1e-9; t += st) o.push(t); return o; };
+
+  function controlChart(box) {
+    const d = K[S.kpi], c = E.control(S.kpi, S.g, S.scope, { D: 42, W: 26, M: 8 }[S.g]), P = c.points;
+    if (P.length < 3) { box.innerHTML = '<p class="muted">Not enough activity to chart.</p>'; return ""; }
+    const W = Math.max(300, box.clientWidth), H = 270, L = 40, R = 14, TP = 14, B = 26;
+    const all = P.flatMap((p) => [p.value, p.low, p.high]).concat(d.target), lo = Math.max(0, Math.min(...all) - 3), hi = Math.min(100, Math.max(...all) + 3);
+    const x = (i) => L + ((W - L - R) * i) / (P.length - 1), y = (v) => TP + ((H - TP - B) * (hi - v)) / (hi - lo);
+    const band = line(P.map((p, i) => [x(i), y(p.high)])) + line(P.map((p, i) => [x(i), y(p.low)]).reverse()).replace("M", "L") + "Z";
+    const every = Math.ceil(P.length / Math.max(3, Math.floor((W - L) / 74))), tY = y(d.target), cY = y(c.centre), clash = Math.abs(tY - cY) < 15;
+    box.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${d.label} by ${unit()}, with its normal range and target">
+      ${ticks(lo, hi).map((t) => `<path d="M${L} ${y(t)}H${W - R}" stroke="var(--line)"/><text x="${L - 7}" y="${y(t) + 4}" text-anchor="end">${t}%</text>`).join("")}
+      <path d="${band}" fill="var(--band)"/><path d="M${L} ${cY}H${W - R}" stroke="var(--mute)" stroke-dasharray="4 4"/><path d="M${L} ${tY}H${W - R}" stroke="var(--ink)" stroke-width="1.5"/>
+      <text class="k" x="${L + 5}" y="${tY + (clash && tY > cY ? 14 : -5)}">Target ${d.target}%</text><text x="${L + 100}" y="${cY + (clash && tY <= cY ? 14 : -5)}">Usual ${c.centre.toFixed(1)}%</text>
+      <path d="${line(P.map((p, i) => [x(i), y(p.value)]))}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round"/>
+      ${P.map((p, i) => (p.signal ? `<circle cx="${x(i)}" cy="${y(p.value)}" r="6" fill="${p.signal === "below" ? "#dc3c3d" : "#0aac23"}" stroke="var(--panel)" stroke-width="2"/>` : i === P.length - 1 ? `<circle cx="${x(i)}" cy="${y(p.value)}" r="5" fill="var(--s1)" stroke="var(--panel)" stroke-width="2"/>` : "")).join("")}
+      ${P.map((p, i) => ((P.length - 1 - i) % every ? "" : `<text x="${x(i)}" y="${H - 7}" text-anchor="${i === P.length - 1 ? "end" : i ? "middle" : "start"}">${S.g === "M" ? name(p.bucket) : day(p.bucket)}</text>`)).join("")}
+      ${P.map((p, i) => `<rect x="${x(i) - (W - L - R) / P.length / 2}" y="0" width="${(W - L - R) / P.length}" height="${H - B}" fill="transparent" data-tip="${name(p.bucket)}\n${p.num} of ${p.den} = ${f1(p.value)}\nNormal range ${p.low.toFixed(0)}–${p.high.toFixed(0)}%${p.signal ? "\n" + (p.signal === "below" ? "Below" : "Above") + " the normal range" : ""}"/>`).join("")}</svg>`;
+    const r = P.filter((p) => p.recent && p.signal), lows = r.filter((p) => p.signal === "below").length;
+    return lows ? `${lows} recent ${unit()}${lows > 1 ? "s" : ""} fell below the normal range. That is unlikely to be chance, so look for a cause.` : r.length ? "Recent results are above the normal range. That is unlikely to be chance, so find out what worked." : P.at(-1).value < d.target ? "The latest result is under target but within the normal range. It is the usual level, so the process needs to change, not one day." : "Results are on target and within the normal range.";
+  }
+
+  function changeChart(box, D) {
+    const rows = D.parts.filter((p) => p.now !== null || p.before !== null), W = Math.max(280, box.clientWidth), rh = 32, L = Math.min(118, W * .3), R = 52, H = rows.length * rh + 6;
+    const ext = Math.max(.5, ...rows.flatMap((p) => [Math.max(0, p.performance) + Math.max(0, p.mix), -Math.min(0, p.performance) - Math.min(0, p.mix)]));
+    const mid = L + (W - L - R) / 2, sc = (W - L - R) / 2 / ext;
+    const bar = (v, from, col, yy) => (Math.abs(v) * sc < .5 ? "" : `<rect x="${v > 0 ? mid + from * sc + 1 : mid - from * sc + v * sc - 1}" y="${yy}" width="${Math.max(1, Math.abs(v) * sc)}" height="16" rx="2" fill="${col}"/>`);
+    box.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Contribution to the change, in points"><path d="M${mid} 0V${H}" stroke="var(--mute)"/>
+      ${rows.map((p, i) => { const yy = i * rh + 8, same = p.performance * p.mix > 0; return `<text class="k" x="0" y="${yy + 13}">${p.name}</text>${bar(p.performance, 0, "var(--s1)", yy)}${bar(p.mix, same ? Math.abs(p.performance) : 0, "var(--s2)", yy)}<text class="k" x="${W}" y="${yy + 13}" text-anchor="end">${signed(p.total)}</text><rect x="0" y="${yy - 6}" width="${W}" height="${rh}" fill="transparent" data-tip="${p.name}: ${f1(p.before)} to ${f1(p.now)}\nPerformance ${signed(p.performance, 2)} pts\nVolume mix ${signed(p.mix, 2)} pts"/>`; }).join("")}</svg>`;
+  }
+
+  function scatter(box) {
+    const [a, b] = S.pair.split("|"), bk = buckets(1)[0];
+    const pts = E.people(S.scope.prm ? { clinic: S.scope.clinic } : S.scope).map((p) => { const t = T(bk, p.scope); return { ...p, x: E.rate(t, a), y: E.rate(t, b), red: E.clearlyRed(t, a) || E.clearlyRed(t, b) }; }).filter((p) => p.x !== null && p.y !== null);
+    if (!pts.length) { box.innerHTML = '<p class="muted">No activity in this period.</p>'; return; }
+    const W = Math.max(300, box.clientWidth), H = 340, L = 44, R = 16, TP = 12, B = 42;
+    const rng = (v, t) => { const lo = Math.min(...v, t), hi = Math.max(...v, t), pad = Math.max(2, (hi - lo) * .1); return [Math.max(0, lo - pad), Math.min(102, hi + pad)]; };
+    const X = rng(pts.map((p) => p.x), K[a].target), Y = rng(pts.map((p) => p.y), K[b].target);
+    const x = (v) => L + ((W - L - R) * (v - X[0])) / (X[1] - X[0]), y = (v) => TP + ((H - TP - B) * (Y[1] - v)) / (Y[1] - Y[0]), used = [];
+    const label = (p) => { const w = p.name.length * 7 + 4, right = x(p.x) + 12 + w < W; let ly = y(p.y) + 4; const lx = right ? x(p.x) + 10 : x(p.x) - 10 - w; if (used.some((u) => Math.abs(u[1] - ly) < 14 && Math.abs(u[0] - lx) < w)) return ""; used.push([lx, ly]); return `<text class="k" x="${right ? lx : x(p.x) - 10}" y="${ly}" text-anchor="${right ? "start" : "end"}">${p.name}</text>`; };
+    box.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="${K[a].label} against ${K[b].label} for each PRM">
+      ${ticks(...X).map((t) => `<path d="M${x(t)} ${TP}V${H - B}" stroke="var(--line)"/><text x="${x(t)}" y="${H - B + 17}" text-anchor="middle">${t}%</text>`).join("")}${ticks(...Y).map((t) => `<path d="M${L} ${y(t)}H${W - R}" stroke="var(--line)"/><text x="${L - 7}" y="${y(t) + 4}" text-anchor="end">${t}%</text>`).join("")}
+      <path d="M${x(K[a].target)} ${TP}V${H - B}M${L} ${y(K[b].target)}H${W - R}" stroke="var(--ink)" stroke-width="1.5"/>
+      <text class="k" x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle">${K[a].label}</text>
+      ${pts.map((p) => `<circle cx="${x(p.x)}" cy="${y(p.y)}" r="${S.scope.prm === p.name ? 8 : 5.5}" fill="${p.red ? "#dc3c3d" : "var(--s1)"}" stroke="var(--panel)" stroke-width="2"/>`).join("")}${pts.filter((p) => p.red || S.scope.prm === p.name || pts.length < 9).map(label).join("")}
+      ${pts.map((p) => `<circle cx="${x(p.x)}" cy="${y(p.y)}" r="13" fill="transparent" data-tip="${p.name}, ${p.clinic}\n${K[a].label} ${f1(p.x)}\n${K[b].label} ${f1(p.y)}"/>`).join("")}</svg>`;
+  }
+
+  /* ---------- overview ---------- */
+  function actions(bk) {
+    const ks = Object.keys(K).filter((k) => K[k].weight), sh = ks.flatMap((k) => E.shared(k, S.g, bk, S.scope));
+    const covered = (p, k) => sh.some((s) => s.k === k && (s.level === "city" ? s.name === p.city : s.name === p.clinic));
+    const say = { sla: "Every clinic is late, so check the courier or lab first", b2d: "Everyone is affected, so check doctor hours and slot changes at the clinic first" };
+    const size = (s) => (1 - s.value / K[s.k].target) * K[s.k].weight * (s.level === "city" ? 1.5 : 1);      // how far behind, times how much it matters
+    const items = [...new Set(sh.map((s) => s.name))].map((who) => {
+      const own = sh.filter((s) => s.name === who).sort((a, b) => size(b) - size(a)), s = own[0];
+      return { scope: s.scope, who, sub: `${s.level === "city" ? "All " : ""}${s.n} ${s.level === "city" ? "clinics" : "PRMs"}, shared cause`, level: "bad", top: s, finding: own.map((o) => `${K[o.k].label} is ${f1(o.value)} against ${K[o.k].target}%`).join(". "),
+        action: say[s.k] || `Everyone is behind, so fix the process: ${K[s.k].action[0].toLowerCase() + K[s.k].action.slice(1)}`, w: 10 + own.reduce((a, o) => a + size(o), 0) + (s.level === "city" ? 5 : 0) };
+    });
+    for (const p of E.people(S.scope)) {
+      const ds = E.diagnose(T(bk, p.scope)).filter((d) => !covered(p, d.k));
+      if (ds.length) items.push({ scope: p.scope, who: p.name, sub: p.clinic, level: ds[0].level, finding: ds.map((d) => `${d.finding} (${d.evidence.toLowerCase()})`).join(". "), action: ds[0].action, w: ds.some((d) => d.level === "bad") ? 1 + ds.length / 10 : .5 });
+    }
+    return items.sort((a, b) => b.w - a.w);
+  }
+
+  function overview(main) {
+    const [b0, b1] = buckets(2), t = T(b0), prev = T(b1), hist = buckets(8).reverse(), opp = E.opportunity(t).filter((o) => o.value !== null);
+    const on = opp.filter((o) => o.status === "good").length, worst = [...opp].filter((o) => o.status !== "good").sort((a, b) => a.value / a.target - b.value / b.target)[0], acts = actions(b0), sc = E.score(t);
+    const top = acts[0]?.top;
+    const headline = top && top.name !== scopeName() ? `Look at ${top.name} first: ${K[top.k].label.toLowerCase()} is ${f1(top.value)} there` : worst ? `${K[worst.k].label} is furthest behind, at ${f1(worst.value)} against ${worst.target}%` : "Nothing needs attention";
+    const partial = S.g === "D" ? day(b0) : S.g === "W" ? `${day(b0)} to ${day(LAST)}` : `1 to ${day(LAST)}`;
+    const D = E.decompose(S.kpi, S.g, b0, b1, S.scope), d = K[S.kpi], eff = E.reminderEffect(E.totals("M", E.keys.M.at(-1), S.scope));
+    main.innerHTML = `<div class="lead"><h2>${opp.length ? `${scopeName()}: ${on} of ${opp.length} KPIs are on target. ${headline}` : `${scopeName()}: no activity, likely a weekly off or leave`}</h2>
+      <p>${nowWord()}, ${partial}, compared with the ${unit()} before. ${sc.total === null ? "" : `Score ${sc.total.toFixed(0)} out of 100.`} Pick a KPI to see its trend and what moved it.</p></div>
+      <div class="key"><span class="st good">${icon("good")}On target</span><span class="st mid">${icon("mid")}Close: at least 90% of target</span><span class="st bad">${icon("bad")}Behind: under 90% of target</span></div>
+      <div class="tiles">${Object.entries(K).map(([k, m]) => { const v = E.rate(t, k), p = E.rate(prev, k), st = E.status(v, m.target), ch = v === null || p === null ? null : v - p;
+        return `<button class="tile" data-k="${k}" aria-pressed="${k === S.kpi}"><span class="n">${m.label}</span><span class="v">${f1(v)}${st ? `<span class="st ${st}" title="${WORD[st]}">${icon(st)}<span class="small">${{ good: "On", mid: "Close", bad: "Behind" }[st]}</span></span>` : ""}</span><span class="d">Target ${m.target}%${ch === null ? "" : `, ${signed(ch)} pts`}</span>${spark(hist.map((b) => E.rate(T(b), k)))}</button>`; }).join("")}</div>
+      <div class="grid">
+       <section class="card w7"><h2>${d.label}: is this a real change?</h2><p class="muted" id="ccNote"></p><div id="cc"></div><div class="lg"><span><i class="ln" style="background:var(--s1)"></i>${d.label}</span><span><i style="background:var(--band)"></i>Normal range for the volume</span><span><i style="background:#dc3c3d;width:10px;border-radius:50%"></i>Below the range</span><span><i style="background:#0aac23;width:10px;border-radius:50%"></i>Above it</span></div></section>
+       <section class="card w5"><h2>${d.label}: what moved it?</h2>${D && D.parts.length ? `<p class="muted">${f1(D.before)} to ${f1(D.now)}, ${signed(D.change)} points. Each bar is that ${D.parts[0].level === "prm" ? "PRM" : D.parts[0].level}'s share of the change.</p><div id="ch"></div><div class="lg"><span><i style="background:var(--s1)"></i>Performance: the rate itself changed</span><span><i style="background:var(--s2)"></i>Mix: more or fewer patients there</span></div>` : `<p class="muted">${S.scope.prm ? "This view is one person. Pick their clinic or city to compare who moved the number." : "No activity to compare in one of the two periods."}</p>`}
+       ${eff.reached === null || eff.missed === null ? "" : `<h3 style="margin-top:16px">Reminder calls and show-up</h3><p class="muted small">This month, ${f1(eff.reached)} of patients who answered the reminder came, against ${f1(eff.missed)} of those who did not. Some of that gap may be because people who answer are keener to come anyway.</p>`}</section>
+       <section class="card w7"><h2>Where to act first</h2><p class="muted">Shared causes come first. A person is listed only when the gap is bigger than chance would explain.</p>${acts.length ? `<ul class="act">${acts.slice(0, 7).map((a, i) => `<li><div class="who"><button class="lk" data-a="${i}">${a.who}</button><span>${a.sub}</span></div><div>${chip(a.level, a.level === "bad" ? "Act now" : "Watch")} ${a.finding}<div class="muted small">${a.action}</div></div></li>`).join("")}</ul>${acts.length > 7 ? `<p class="muted small">${acts.length - 7} more. Filter by city to see them.</p>` : ""}` : "<p>Nothing is clearly behind in this view.</p>"}</section>
+       <section class="card w5"><h2>What reaching each target is worth</h2><p class="muted">Bars show progress to target, which is the line on the right.</p>${[...opp].sort((a, b) => a.value / a.target - b.value / b.target).map((o) => `<div class="gap"><span>${K[o.k].short}</span><span class="bar" data-tip="${K[o.k].label}\n${f1(o.value)} against ${o.target}%"><i class="${o.status}" style="width:${Math.min(100, (100 * o.value) / o.target)}%"></i></span><span class="r">${o.status === "good" ? "On target" : `<b>${f0(Math.ceil(o.missed - 1e-9))}</b> more ${K[o.k].unit}`}</span></div>`).join("")}
+</section></div>`;
+    $("#ccNote").textContent = controlChart($("#cc")); if ($("#ch")) changeChart($("#ch"), D);
+    $$(".tile").forEach((b) => (b.onclick = () => { S.kpi = b.dataset.k; const y = scrollY; draw(); scrollTo(0, y); $(`.tile[data-k=${S.kpi}]`).focus({ preventScroll: true }); }));
+    $$("[data-a]").forEach((b) => (b.onclick = () => { setScope(acts[b.dataset.a].scope); scrollTo(0, 0); }));
+  }
+
+  /* ---------- line items ---------- */
+  const rowsOf = (s) => (s.rate ? [{ rate: s.rate, label: K[s.rate].label, field: K[s.rate].num, of: K[s.rate].den, target: K[s.rate].target, indent: 0, meaning: "The rate for this section." }] : []).concat(s.rows);
+  function lines(main) {
+    const bs = buckets(8), tot = new Map(), get = (sc, b) => { const k = JSON.stringify(sc) + b; if (!tot.has(k)) tot.set(k, T(b, sc)); return tot.get(k); };
+    const row = (s, r, i, sc, depth, label) => {
+      const id = `${s.key}.${i}|${sc.city || ""}|${sc.clinic || ""}|${sc.prm || ""}`, kids = E.children(sc), open = S.open.has(id), t = get(sc, bs[0]);
+      const p = r.of ? E.pct(t[r.field], t[r.of]) : null, st = E.status(p, r.target);
+      const past = bs.slice(1).map((b) => { const x = get(sc, b); if (!r.rate) return `<td class="muted">${f0(x[r.field])}</td>`; const q = E.pct(x[r.field], x[r.of]), z = E.status(q, r.target); return `<td class="${z}">${z && z !== "good" ? icon(z) : ""}${f1(q)}</td>`; }).join("");
+      const text = depth ? label : esc(r.label);
+      return `<tr class="${r.rate ? "rate" : ""} ${depth ? "kid" : ""}"><th scope="row" class="i${Math.min(3, r.indent + depth)} ${r.leak && !depth ? "leak" : ""}">${kids.length ? `<button class="tog" aria-expanded="${open}" data-o="${esc(id)}">${text}</button>` : `<span class="nt">${text}</span>`}${depth ? "" : `<button class="info" aria-label="What ${text} means" data-tip="${esc(r.meaning + (r.of ? "\nMeasured out of: " + fieldName(r.of) : "") + (r.target === null || r.target === undefined ? "" : "\nTarget: " + r.target + "%"))}">i</button>`}</th>
+        <td>${f0(t[r.field])}</td><td class="muted">${r.of ? f0(t[r.of]) : "–"}</td><td class="${st}">${icon(st)}${r.of ? f1(p) : "–"}</td><td class="muted">${r.target === null || r.target === undefined ? "–" : r.target + "%"}</td>${past}</tr>` + (open ? kids.map((c) => row(s, r, i, c.scope, depth + 1, c.name)).join("") : "");
+    };
+    let group = "";
+    main.innerHTML = `<div class="lead"><h2>${scopeName()}: every line item</h2><p>Bold rows say whether there is a problem. The rows under them say why. Open any row with the arrow to go from city to clinic to PRM.</p></div><div class="key"><span class="st good">${icon("good")}Meets target</span><span class="st mid">${icon("mid")}Within 10%</span><span class="st bad">${icon("bad")}Behind</span><span>A 0% target is green only at 0. Red labels mark patients or money being lost.</span></div>` +
+      M.sections.map((s) => `${s.group !== group ? `<h2 class="grp">${(group = s.group)}</h2>` : ""}<section class="sec"><h3>${s.title}</h3><div class="scroll"><table class="li"><thead><tr><th>Line item</th><th>${nowWord()}</th><th>Out of</th><th>%</th><th>Target</th>${bs.slice(1).map((b) => `<th>${name(b)}</th>`).join("")}</tr></thead><tbody>${rowsOf(s).map((r, i) => row(s, r, i, S.scope, 0)).join("")}</tbody></table></div></section>`).join("");
+    $$("[data-o]").forEach((b) => (b.onclick = () => { const id = b.dataset.o; S.open.has(id) ? S.open.delete(id) : S.open.add(id); const y = scrollY, x = b.closest(".scroll").scrollLeft; draw(); scrollTo(0, y); const n = $$("[data-o]").find((q) => q.dataset.o === id); n.closest(".scroll").scrollLeft = x; n.focus({ preventScroll: true }); }));
+  }
+  const NAMES = {}; M.sections.forEach((s) => s.rows.forEach((r) => (NAMES[r.field] ??= r.label.toLowerCase())));
+  const fieldName = (f) => ({ att_expected: "working days less planned leave" }[f] || NAMES[f] || f);
+
+  /* ---------- compare ---------- */
+  const PAIRS = { "ask|review": "Asked and reviews given", "d2p|e2b": "Purchases and follow-ups", "connect|b2d": "Reminder reach and visits", "tasks|sla": "Tasks and orders on time" };
+  function compare(main) {
+    const b = buckets(1)[0], b1 = buckets(2)[1], ks = Object.keys(K).filter((k) => K[k].weight), sc0 = S.scope.prm ? { city: S.scope.city, clinic: S.scope.clinic } : S.scope;
+    const rows = E.people(sc0).map((p) => { const t = T(b, p.scope), s = E.score(t), q = E.score(T(b1, p.scope)); return { ...p, t, s, ch: s.total === null || q.total === null ? null : s.total - q.total }; });
+    const val = (r) => (S.sort === "score" ? r.s.total : E.rate(r.t, S.sort)); rows.sort((x, y) => (val(y) ?? -1) - (val(x) ?? -1));
+    const best = rows.filter((r) => r.s.total !== null).sort((x, y) => y.s.total - x.s.total), low = best.at(-1);
+    main.innerHTML = `<div class="lead"><h2>${best.length > 1 ? `${best[0].name} leads with ${best[0].s.total.toFixed(0)} out of 100. ${low.name} is lowest with ${low.s.total.toFixed(0)}` : "PRM scores"}</h2><p>${nowWord()}, ${scopeName(sc0)}. ${S.g === "M" ? "Use the monthly score for reviews and incentives." : "Scores over a day or week move a lot by chance. Use Month before judging a person."}</p></div>
+      <div class="grid"><section class="card w12"><h2>PRM scorecard</h2><p class="muted">Pick a column heading to sort. Faded cells rest on fewer than ${M.low_volume_below} patients or orders.</p><div class="scroll"><table class="heat"><thead><tr><th>PRM</th>${["score", ...ks].map((k) => `<th><button class="sort" data-s="${k}" aria-pressed="${S.sort === k}">${k === "score" ? "Score" : K[k].short}</button></th>`).join("")}<th>Change</th><th>Control flags</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><th scope="row"><button class="lk" data-p="${r.name}">${r.name}</button><span>${r.clinic}</span></th><td><span class="cell ${r.s.status || "none"}"><b>${r.s.total === null ? "–" : r.s.total.toFixed(0)}</b></span></td>${ks.map((k) => { const v = E.rate(r.t, k), st = E.status(v, K[k].target), n = r.t[K[k].den], lowN = n < M.low_volume_below && !DAYS_KPI.has(k); return `<td><span class="cell ${v === null ? "none" : st} ${lowN && v !== null ? "low" : ""}" data-tip="${r.name}: ${K[k].label}\n${r.t[K[k].num]} of ${n}${v === null ? "" : " = " + f1(v)}\nTarget ${K[k].target}%\n${(r.s.points[k] ?? 0).toFixed(1)} of ${K[k].weight} points">${v === null ? "–" : (st !== "good" ? icon(st) : "") + v.toFixed(st !== "good" && Math.round(v) >= K[k].target ? 1 : 0) + "%"}</span></td>`; }).join("")}<td><span class="cell">${r.ch === null ? "–" : signed(Math.round(r.ch), 0)}</span></td><td style="text-align:left;padding-left:8px;font-size:13px">${r.s.flags.map((f) => `<span class="st bad">${icon("bad")}${f}</span>`).join(" ")}</td></tr>`).join("")}</tbody></table></div></section>
+      <section class="card w7"><div class="hd"><h2>Behaviour or process?</h2><select id="pair" aria-label="KPIs to compare" style="max-width:260px">${Object.entries(PAIRS).map(([k, v]) => `<option value="${k}" ${k === S.pair ? "selected" : ""}>${v}</option>`).join("")}</select></div><p class="muted">${K[S.pair.split("|")[1]].label} (up) against ${K[S.pair.split("|")[0]].label.toLowerCase()} (across). Dark lines are the targets.</p><div id="sc"></div><div class="lg"><span><i style="background:#dc3c3d;width:10px;border-radius:50%"></i>Clearly behind on one of the two</span><span><i style="background:var(--s1);width:10px;border-radius:50%"></i>Others</span></div></section>
+      <section class="card w5"><h2>How to read it</h2><div class="prose"><p style="margin-top:6px"><b>Low ask rate:</b> the PRM is not asking. Coach the person.</p><p><b>High ask rate, few reviews:</b> the asking is fine. Fix the link or the hand-off.</p><p><b>Good purchases, few follow-ups:</b> patients trust the clinic but leave without the next date.</p><p><b>A whole clinic or city in one corner:</b> look for a shared cause before talking to anyone.</p></div></section></div>`;
+    scatter($("#sc")); $("#pair").onchange = (e) => { S.pair = e.target.value; const y = scrollY; draw(); scrollTo(0, y); };
+    $$("[data-s]").forEach((x) => (x.onclick = () => { S.sort = x.dataset.s; draw(); }));
+    $$("[data-p]").forEach((x) => (x.onclick = () => { S.tab = "overview"; setScope(E.people().find((p) => p.name === x.dataset.p).scope); scrollTo(0, 0); }));
+  }
+
+  function method(main) {
+    main.innerHTML = `<div class="lead"><h2>How it works</h2><p>Each number is a count divided by a count. This page shows the rules behind the colours, the score and the findings.</p></div><div class="grid"><section class="card w7"><h2>Colours and score</h2><p class="muted">Targets and weights here are illustrative.</p><div class="scroll"><table><thead><tr><th>KPI</th><th>Green</th><th>Yellow</th><th>Red</th><th>0 points at</th><th>Weight</th></tr></thead><tbody>${Object.values(K).map((k) => `<tr><td>${k.label}</td><td class="good">${k.target}%${k.target < 100 ? " and up" : ""}</td><td class="mid">${+(k.target * .9).toFixed(1)}% and up</td><td class="bad">below ${+(k.target * .9).toFixed(1)}%</td><td>${k.weight ? k.floor + "%" : "–"}</td><td>${k.weight || "Not scored"}</td></tr>`).join("")}</tbody></table></div></section>
+      <section class="card w5 prose"><h2>The analysis</h2><h3>Score</h3><p>Points rise from 0 at the floor to full weight at the target. Extra credit stops at the target, so one strong KPI cannot hide a weak one. A missed audit or cash mismatch is always shown beside the score.</p><h3>Normal range</h3><p>A control chart. The range is three standard errors around the earlier average, so it is wider when few patients were seen. A point outside it is unlikely to be chance.</p><h3>What moved it</h3><p>A change is split into performance (the rate itself) and mix (volume shifting between stronger and weaker groups). The parts add up exactly to the change.</p><h3>Shared cause</h3><p>A clinic or city is called a shared cause when everyone in it is below target and it stays red after leaving out the weakest one.</p><h3>Clearly behind</h3><p>A person is listed only with at least ${M.low_volume_below} patients or orders, and when the upper end of the likely range is still under target.</p></section>
+      <section class="card w12"><h2>What each line item means</h2><div class="scroll"><table><thead><tr><th>Line item</th><th style="text-align:left">Meaning</th></tr></thead><tbody>${M.sections.map((s) => `<tr><th colspan="2" style="padding-top:16px;font-weight:600">${s.title}</th></tr>` + s.rows.map((r) => `<tr><td>${r.label}</td><td style="text-align:left;white-space:normal">${r.meaning}</td></tr>`).join("")).join("")}</tbody></table></div></section></div>`;
+  }
+
+  /* ---------- reasons ---------- */
+  const SAME = new Set(["purchased", "fu_booked", "leave_unplanned", "rev_not_asked"]);   // these move with a rate that already asks for a reason
+  let mem = {}; try { mem = JSON.parse(localStorage.getItem("prm-reasons") || "{}"); } catch (e) { /* storage blocked: keep reasons for this visit only */ }
+  const rKey = (f) => [S.g, buckets(1)[0], scopeName(), f].join("|");
+  const flagged = () => { const t = T(buckets(1)[0]); return M.sections.flatMap((s) => rowsOf(s).filter((r) => r.of && (r.rate || !SAME.has(r.field))).map((r) => { const v = E.pct(t[r.field], t[r.of]); return { s, r, v, n: t[r.field], d: t[r.of], st: E.status(v, r.target) }; })).filter((x) => x.st === "mid" || x.st === "bad"); };
+  const count = () => { const n = flagged().filter((x) => !mem[rKey(x.r.field)]).length; $("#reasonsCount").textContent = n || ""; };
+  $("#reasonsBtn").onclick = () => {
+    const list = flagged(); $("#rScope").textContent = `${scopeName()}, ${nowWord().toLowerCase()}. ${list.length ? "Add the reason before the stand-up. Reasons are saved in this browser only." : "Everything with a target is green."}`;
+    $("#rList").innerHTML = list.map((x, i) => `<div class="rc"><div class="hd"><label for="r${i}"><b>${esc(x.r.label)}</b> <span class="muted">${x.s.title}</span></label>${chip(x.st, f1(x.v))}</div><span class="muted small">${f0(x.n)} of ${f0(x.d)}, target ${x.r.target}%</span><textarea id="r${i}" placeholder="What happened?"></textarea></div>`).join("");
+    list.forEach((x, i) => { const el = $("#r" + i), k = rKey(x.r.field); el.value = mem[k] || ""; el.oninput = () => { if (el.value.trim()) mem[k] = el.value; else delete mem[k]; try { localStorage.setItem("prm-reasons", JSON.stringify(mem)); } catch (e) { /* as above */ } count(); }; });
+    $("#reasons").showModal();
+  };
+  $("#rClose").onclick = () => $("#reasons").close();
+
+  /* ---------- shell ---------- */
+  function filters() {
+    const opt = (el, all, list, v) => { el.innerHTML = `<option value="">${all}</option>` + list.map((x) => `<option ${x === v ? "selected" : ""}>${x}</option>`).join(""); };
+    const { city, clinic, prm } = S.scope, uniq = (k, s) => [...new Set(E.people(s).map((p) => (k === "prm" ? p.name : p[k])))].sort();
+    opt($("#city"), "All cities", uniq("city", {}), city); opt($("#clinic"), "All clinics", uniq("clinic", city ? { city } : {}), clinic); opt($("#prm"), "All PRMs", uniq("prm", clinic ? { clinic } : city ? { city } : {}), prm);
+    $$("#gran button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.g === S.g)); $$("#tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.t === S.tab));
+  }
+  $("#city").onchange = (e) => setScope(e.target.value ? { city: e.target.value } : {});
+  $("#clinic").onchange = (e) => { const p = E.people().find((x) => x.clinic === e.target.value); setScope(p ? { city: p.city, clinic: p.clinic } : S.scope.city ? { city: S.scope.city } : {}); };
+  $("#prm").onchange = (e) => { const p = E.people().find((x) => x.name === e.target.value); const { prm, ...up } = S.scope; setScope(p ? p.scope : up); };
+  $$("#gran button").forEach((b) => (b.onclick = () => { S.g = b.dataset.g; draw(); }));
+  $$("#tabs button").forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; draw(); scrollTo(0, 0); }));
+  const tip = $("#tip");
+  const show = (e) => { const el = e.target.closest?.("[data-tip]"); if (!el) return tip.classList.remove("on"); tip.textContent = el.dataset.tip; const r = el.getBoundingClientRect(), x = e.clientX || r.left, y = e.clientY || r.bottom; tip.classList.add("on"); tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, x + 14)) + "px"; tip.style.top = (y + 18 + tip.offsetHeight > innerHeight ? y - tip.offsetHeight - 12 : y + 18) + "px"; };
+  document.addEventListener("pointermove", show); document.addEventListener("focusin", show); document.addEventListener("click", show); document.addEventListener("scroll", () => tip.classList.remove("on"), true);
+  function draw() { filters(); ({ overview, lines, compare, method })[S.tab]($("#main")); count(); }
+  let w = innerWidth; addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; draw(); } });
+  draw();
+})();

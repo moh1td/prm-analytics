@@ -1,0 +1,69 @@
+# PRM Analytics
+
+A performance dashboard for clinic front-desk teams. It shows where patients are lost between booking and follow-up, whether a change is real, and whether to fix a person, a clinic or a process.
+
+![Overview](docs/overview.png)
+
+**Everything here is synthetic.** "Samplecare Clinics", its staff and all numbers are invented. Targets and weights are illustrative. No employer or patient data is used.
+
+## The problem
+
+A Patient Relationship Manager (PRM) runs a clinic's front desk: bookings, reminders, purchases, follow-ups, stock and cash. Clinic chains often track this in daily sheets. Those show what happened, but not why it happened or who should act.
+
+## What it answers
+
+| Question | How the dashboard answers it |
+|---|---|
+| Are we on target? | 12 KPIs, coloured green, yellow or red by one rule |
+| Is this change real? | Control chart with a normal range that widens when volume is low |
+| What moved the number? | Change split into performance and patient mix, adding up exactly |
+| Is it the person or the system? | Shared-cause check across a clinic or city before anyone is named |
+| Where do we start? | A ranked action list, and what reaching each target is worth in patients |
+| Who is doing well? | A score out of 100, with audit and cash flags shown beside it |
+
+Every one of the 81 line items opens from city to clinic to PRM, by day, week or month. Yellow and red metrics ask for a reason before the stand-up.
+
+![PRM scorecard](docs/compare.png)
+
+## Design decisions
+
+- **Colour rule.** Green meets the target, yellow is at least 90% of it, red is below that. Each colour also has a shape, so it works without colour vision.
+- **Score from a floor, not from zero.** Dividing each rate by its target puts everyone between 92 and 99 in November. Scoring from a floor spreads the same people from 80 to 98.
+- **No credit above target.** One strong KPI cannot hide a weak one.
+- **Do not blame people for noise.** A person is listed only with at least 20 cases and a gap larger than chance would explain.
+- **Shared causes first.** If a whole city's orders are late, the courier is the likelier cause.
+
+## Checked against known answers
+
+The data generator plants eight situations, such as a clinic whose show-up drops from 9 November and a PRM who rarely asks for reviews. The tests confirm that the dashboard finds them, that totals reconcile at every level, and that the JavaScript engine and SQL give the same rates.
+
+## Run it
+
+Open `index.html` in a browser. To rebuild and test (Python 3.10+, Node 22+, no packages to install):
+
+```
+python3 src/define_metrics.py      # line items, formulas, targets -> metrics.json
+python3 src/generate_data.py       # synthetic daily counts -> data/prm_daily.csv
+python3 src/build.py               # data checks, then assets/data.js
+python3 src/run_sql.py             # the four SQL analyses
+node --test "tests/*.test.js"
+```
+
+| Path | What it holds |
+|---|---|
+| `src/define_metrics.py` | The single definition of every metric |
+| `assets/engine.js` | Calculations: rates, control limits, change breakdown, score, findings |
+| `assets/app.js` | The page |
+| `sql/` | Joins, window functions and ranking on the same data |
+
+## Limits
+
+- Reminder calls and show-up are linked in the data, but that does not prove the call causes the visit.
+- The normal range assumes patients behave independently, so it is a guide, not a verdict.
+- Reasons are saved in the browser. A live version would need a shared database and sign-in.
+
+## My role
+
+I designed the product: the problem, the KPIs, the line-item structure, the colour rules, the drill-down and the diagnosis logic. The code was written with AI assistance (Claude).
+
+Mohit Diwakar

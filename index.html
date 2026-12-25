@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRM Analytics</title>
+<meta name="claude:search" content="A clinic front-desk performance dashboard on synthetic data. Shows 12 KPIs from booking to review coloured green, yellow and red, a control chart, a breakdown of what moved each number, an action list, 81 line items that open from city to clinic to person, and a scorecard out of 100.">
+<meta name="description" content="Clinic performance dashboard: 12 KPIs from booking to review, control charts, root-cause breakdown and a fair PRM score. Synthetic data.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><h1>PRM Analytics</h1><p>Samplecare Clinics, a fictional chain. All data is synthetic.</p></div>
+  <div class="filters">
+    <div class="seg" id="gran" role="group" aria-label="Period"><button data-g="D">Day</button><button data-g="W">Week</button><button data-g="M">Month</button></div>
+    <label>City <select id="city"></select></label>
+    <label>Clinic <select id="clinic"></select></label>
+    <label>PRM <select id="prm"></select></label>
+    <button id="reasonsBtn" class="btn">Reasons <b id="reasonsCount"></b></button>
+  </div>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Views">
+    <button role="tab" data-t="overview">Overview</button><button role="tab" data-t="lines">Line items</button><button role="tab" data-t="compare">Compare PRMs</button><button role="tab" data-t="method">How it works</button>
+  </nav>
+</header>
+<main id="main"></main>
+<dialog id="reasons" aria-labelledby="rTitle"><div class="dhead"><h2 id="rTitle">Reasons for yellow and red</h2><button class="btn" id="rClose">Close</button></div><p class="muted" id="rScope"></p><div id="rList"></div></dialog>
+<div id="tip" role="status"></div>
+<script src="assets/data.js"></script>
+<script src="assets/engine.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
