@@ -13,8 +13,8 @@ def main(args):
     as_json = "--json" in args
     names = [a for a in args if a != "--json"] or [p.stem for p in sorted((ROOT / "sql").glob("*.sql"))]
     rows, db = load(), sqlite3.connect(":memory:")
-    db.execute("CREATE TABLE prm_daily (" + ", ".join(f"{k} {'TEXT' if k in KEYS else 'INTEGER'}" for k in rows[0]) + ")")
-    db.executemany(f"INSERT INTO prm_daily VALUES ({', '.join('?' * len(rows[0]))})", [list(r.values()) for r in rows])
+    db.execute("CREATE TABLE pcc_daily (" + ", ".join(f"{k} {'TEXT' if k in KEYS else 'INTEGER'}" for k in rows[0]) + ")")
+    db.executemany(f"INSERT INTO pcc_daily VALUES ({', '.join('?' * len(rows[0]))})", [list(r.values()) for r in rows])
     for name in names:
         cur = db.execute((ROOT / "sql" / f"{name}.sql").read_text())
         head, out = [c[0] for c in cur.description], cur.fetchall()

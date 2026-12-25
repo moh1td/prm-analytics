@@ -1,4 +1,4 @@
-/* PRM Analytics: calculation engine. Pure functions, no page code, so it runs in Node tests too. */
+/* PCC Analytics: calculation engine. Pure functions, no page code, so it runs in Node tests too. */
 (function (root) {
   const DAY = 864e5;
   const iso = (t) => new Date(t).toISOString().slice(0, 10);
@@ -19,7 +19,7 @@
       keys[g] = [...cube[g].keys()].sort();
     }
 
-    const inScope = (r, s) => (!s.city || r.city === s.city) && (!s.clinic || r.clinic === s.clinic) && (!s.prm || r.prm === s.prm);
+    const inScope = (r, s) => (!s.city || r.city === s.city) && (!s.clinic || r.clinic === s.clinic) && (!s.pcc || r.pcc === s.pcc);
 
     /** Add up raw counts for a scope and period, then work out the derived counts. */
     function totals(g, bucket, scope = {}) {
@@ -48,17 +48,17 @@
       return v + 1.645 * Math.sqrt((v * (100 - v)) / n) < K[k].target;
     }
 
-    /** The groups one level below a scope: cities, then clinics, then PRMs. */
+    /** The groups one level below a scope: cities, then clinics, then PCCs. */
     function children(scope = {}) {
-      const level = scope.prm ? null : scope.clinic ? "prm" : scope.city ? "clinic" : "city";
+      const level = scope.pcc ? null : scope.clinic ? "pcc" : scope.city ? "clinic" : "city";
       if (!level) return [];
       return [...new Set(roster.filter((r) => inScope(r, scope)).map((r) => r[level]))].map((name) => {
         const r = roster.find((x) => x[level] === name);
-        const s = { city: r.city }; if (level !== "city") s.clinic = r.clinic; if (level === "prm") s.prm = r.prm;
+        const s = { city: r.city }; if (level !== "city") s.clinic = r.clinic; if (level === "pcc") s.pcc = r.pcc;
         return { name, level, scope: s };
       });
     }
-    const people = (scope = {}) => roster.filter((r) => inScope(r, scope)).map((r) => ({ name: r.prm, clinic: r.clinic, city: r.city, scope: { city: r.city, clinic: r.clinic, prm: r.prm } }));
+    const people = (scope = {}) => roster.filter((r) => inScope(r, scope)).map((r) => ({ name: r.pcc, clinic: r.clinic, city: r.city, scope: { city: r.city, clinic: r.clinic, pcc: r.pcc } }));
 
     /** What each KPI's gap to target is worth in patients, orders or days. */
     function opportunity(t) {
@@ -116,8 +116,8 @@
       const enough = (k, n = metrics.low_volume_below) => t[K[k].den] >= n, red = (k) => clearlyRed(t, k);
       const blank = pct(t.nb_not_recorded, t.not_purchased), out = [], p = (x) => Math.round(x) + "%";
       const add = (k, level, finding, action, evidence) => out.push({ k, level, finding, action, evidence });
-      if (enough("audit", 5) && v.audit < 90) add("audit", "bad", "Medicine audits are being missed", "Escalate the same day", `Audit done ${p(v.audit)}`);
-      if (enough("cash", 5) && v.cash < 90) add("cash", "bad", "Cash does not match at closing", "Escalate the same day", `Matched ${p(v.cash)}`);
+      if (t.audit_due - t.audit_done >= 2 && v.audit < 90) add("audit", "bad", "Medicine audits are being missed", "Escalate the same day", `Audit done ${p(v.audit)}`);
+      if (t.cash_days - t.cash_matched >= 2 && v.cash < 95) add("cash", "bad", "Cash does not match at closing", "Escalate the same day", `Matched ${p(v.cash)}`);
       if (red("b2d")) add("b2d", "bad", "Bookings are not turning into visits", "Call and rebook patients without a future slot", `Book to done ${p(v.b2d)}`);
       if (red("ask")) add("ask", "bad", "Too few patients are asked for a review", "Coach on asking every patient", `Asked ${p(v.ask)}`);
       if (red("review") && st("ask") !== "bad") add("review", "bad", "Asked, but reviews are not posted", "Check the review link and hand-off, not the person", `Asked ${p(v.ask)}, given ${p(v.review)}`);
@@ -140,7 +140,7 @@
         out.push({ level: c.level, name: c.name, city: c.scope.city, scope: c.scope, n: each.length, value: rate(t, k), k });
         return true;
       };
-      if (within.prm) return out;
+      if (within.pcc) return out;
       if (within.clinic) check({ level: "clinic", name: within.clinic, scope: within });
       else for (const city of within.city ? [{ level: "city", name: within.city, scope: { city: within.city } }] : children()) if (!check(city)) children(city.scope).forEach(check);
       return out;
@@ -154,5 +154,5 @@
     return { metrics, roster, dates, keys, totals, pct, rate, status, children, people, opportunity, decompose, control, score, clearlyRed, diagnose, shared, reminderEffect };
   }
   const api = { create, monday };
-  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PRMEngine = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PCCEngine = api;
 })(typeof window === "undefined" ? globalThis : window);

@@ -11,7 +11,7 @@ jobs:
         with: { python-version: "3.12" }
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
-      - name: Check data/prm_daily.csv
+      - name: Check data/pcc_daily.csv
         run: python3 src/build.py
       - name: Run the tests
         run: node --test "tests/*.test.js"

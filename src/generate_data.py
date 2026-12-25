@@ -21,7 +21,7 @@ CITIES = {"Bengaluru": ["Lakeside", "Garden Road", "Tech Park", "Old Market"],
 NAMES = ["Aarti", "Bhavesh", "Charu", "Devika", "Eshan", "Falak", "Gopal", "Hina", "Ishaan", "Jaya", "Kiran", "Lavanya",
          "Manish", "Neelam", "Omkar", "Pallavi", "Qasim", "Rekha", "Sahil", "Tanvi", "Uday", "Varsha", "Waseem", "Yamini"]
 STORIES = {
-    "Pearl Square":  "Show-up falls from 9 November, for both PRMs: a clinic problem, not a person problem",
+    "Pearl Square":  "Show-up falls from 9 November, for both PCCs: a clinic problem, not a person problem",
     "Mumbai":        "Quick-delivery orders run late from 16 November in every clinic: a courier problem",
     "Devika":        "Rarely asks patients for a review",
     "Lavanya":       "Asks, but few reviews are posted",
@@ -77,12 +77,12 @@ def day_row(p, d, city, clinic, state):
              rem_conn_done=came_reached, rem_ask_resched=ask_move, rem_ask_cancel=ask_cancel)
     dn = binom(4, .16)
     rec = binom(dn, p["recover"]); same = binom(rec, .55)
-    r.update(dnj_appts=dn, dnj_prm_joined=binom(dn, p["join"]), dnj_same_day=same, dnj_rebooked=rec - same)
+    r.update(dnj_appts=dn, dnj_pcc_joined=binom(dn, p["join"]), dnj_same_day=same, dnj_rebooked=rec - same)
     rx = binom(done, .82); buy = binom(rx, p["buy"]); full = binom(buy, .72); lost = rx - buy; told = binom(lost, p["reason"])
     a, b, c, e = split(told, [.42, .27, .13, .18])
     r.update(rx_completed=rx, buy_full=full, buy_partial=buy - full, nb_later=a, nb_not_interested=b, nb_left=c, nb_others=e, nb_not_recorded=lost - told)
-    fu = binom(done, .78); given = binom(fu, p["card"]); by_prm = binom(given, .7); d0 = binom(fu, p["d0"]); conn = binom(d0, .72)
-    r.update(fu_due=fu, fu_booked=binom(fu, p["fu"]), fu_card_due=fu, fu_card_prm=by_prm, fu_card_doctor=given - by_prm,
+    fu = binom(done, .78); given = binom(fu, p["card"]); by_pcc = binom(given, .7); d0 = binom(fu, p["d0"]); conn = binom(d0, .72)
+    r.update(fu_due=fu, fu_booked=binom(fu, p["fu"]), fu_card_due=fu, fu_card_pcc=by_pcc, fu_card_doctor=given - by_pcc,
              d0_scheduled=fu, d0_completed=d0, d0_connected=conn, d0_booked=binom(conn, .6))
     r.update(fees_due=binom(done, .9)); r["fees_not_collected"] = binom(r["fees_due"], 1 - p["fee"])
     asked = binom(done, p["ask"]); already = binom(asked, .18); el = asked - already; posted = binom(el, p["post"]); g = binom(posted, .85)
@@ -107,12 +107,12 @@ def main():
     for city, clinics in CITIES.items():
         for clinic in clinics:
             for k in range(2):
-                people.append({"city": city, "clinic": clinic, "prm": NAMES[i], "off": (6, 2)[k], "p": person(NAMES[i])}); i += 1
+                people.append({"city": city, "clinic": clinic, "pcc": NAMES[i], "off": (6, 2)[k], "p": person(NAMES[i])}); i += 1
     template = day_row(people[0]["p"], START, "Pune", "River Bend", None)
     rows, d = [], START
     while d <= NEXT:
         for q in people:
-            base = {"date": d.isoformat(), "city": q["city"], "clinic": q["clinic"], "prm": q["prm"]}
+            base = {"date": d.isoformat(), "city": q["city"], "clinic": q["clinic"], "pcc": q["pcc"]}
             if d.weekday() == q["off"]:
                 r = {**dict.fromkeys(template, 0), "att_weekly_off": 1}
             elif rng.random() < .03:
@@ -126,10 +126,10 @@ def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "data"
     cut = END.isoformat()
     # next_week.csv carries on from the main file, to try an update with.
-    for name, part in [("prm_daily.csv", [r for r in rows if r["date"] <= cut]), ("next_week.csv", [r for r in rows if r["date"] > cut])]:
+    for name, part in [("pcc_daily.csv", [r for r in rows if r["date"] <= cut]), ("next_week.csv", [r for r in rows if r["date"] > cut])]:
         with open(out / name, "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(part)
-        print(f"{name}: {len(part)} rows, {len(rows[0])} columns, {len(people)} PRMs")
+        print(f"{name}: {len(part)} rows, {len(rows[0])} columns, {len(people)} PCCs")
 
 
 if __name__ == "__main__":

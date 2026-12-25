@@ -1,6 +1,6 @@
 /* Reads, checks and merges daily data. Pure functions, shared by the page and the tests. */
 (function (root) {
-  const KEYS = ["date", "city", "clinic", "prm"];
+  const KEYS = ["date", "city", "clinic", "pcc"];
 
   /** Split CSV, or rows pasted from Google Sheets or Excel (tab separated). Handles quoted cells. */
   function split(text) {
@@ -56,11 +56,11 @@
     const out = [], seen = new Set(), home = {};
     const pairs = [...new Set([...M.sections.flatMap((s) => s.rows.filter((r) => r.of).map((r) => r.field + "|" + r.of)), ...Object.values(M.kpis).map((k) => k.num + "|" + k.den)])].map((p) => p.split("|"));
     for (const r of rows) {
-      const w = `${r.date} ${r.prm}`, v = { ...r };
+      const w = `${r.date} ${r.pcc}`, v = { ...r };
       for (const [n, terms] of Object.entries(M.derived)) v[n] = terms.reduce((a, [s, f]) => a + (s === "+" ? v[f] : -v[f]), 0);
       if (seen.has(w)) out.push(`${w}: appears twice`); seen.add(w);
       const place = r.clinic + ", " + r.city;
-      if (home[r.prm] && home[r.prm] !== place) out.push(`${r.prm} is listed under both ${home[r.prm]} and ${place}. Give each PRM one clinic and a unique name`); home[r.prm] = place;
+      if (home[r.pcc] && home[r.pcc] !== place) out.push(`${r.pcc} is listed under both ${home[r.pcc]} and ${place}. Give each PCC one clinic and a unique name`); home[r.pcc] = place;
       for (const n in M.derived) if (v[n] < 0) out.push(`${w}: ${n} comes to less than zero`);
       for (const [a, b] of pairs) if (v[a] > v[b]) out.push(`${w}: ${a} (${v[a]}) is more than ${b} (${v[b]})`);
       if (v.appt_booked !== v.appt_completed + v.appt_cancelled + v.resched_total + v.noshow_total) out.push(`${w}: completed, cancelled, rescheduled and no-shows do not add up to appt_booked`);
@@ -70,20 +70,20 @@
     return [...new Set(out)];
   }
 
-  /** New rows replace old ones for the same PRM and day. Everything else is kept. */
+  /** New rows replace old ones for the same PCC and day. Everything else is kept. */
   function merge(base, extra) {
-    const m = new Map(base.map((r) => [r.date + "|" + r.prm, r])); let added = 0, changed = 0;
-    for (const r of extra) { const k = r.date + "|" + r.prm; if (m.has(k)) changed++; else added++; m.set(k, r); }
+    const m = new Map(base.map((r) => [r.date + "|" + r.pcc, r])); let added = 0, changed = 0;
+    for (const r of extra) { const k = r.date + "|" + r.pcc; if (m.has(k)) changed++; else added++; m.set(k, r); }
     return { rows: [...m.values()], added, changed };
   }
 
-  /** Rows to the compact shape the engine reads. A PRM with no row on a day counts as zero that day. */
+  /** Rows to the compact shape the engine reads. A PCC with no row on a day counts as zero that day. */
   function pack(rows, fields) {
     const dates = [...new Set(rows.map((r) => r.date))].sort(), people = new Map();
-    for (const r of rows) if (!people.has(r.prm)) people.set(r.prm, { city: r.city, clinic: r.clinic, prm: r.prm });
-    const roster = [...people.values()], P = roster.length, di = new Map(dates.map((d, i) => [d, i])), pi = new Map(roster.map((r, i) => [r.prm, i]));
+    for (const r of rows) if (!people.has(r.pcc)) people.set(r.pcc, { city: r.city, clinic: r.clinic, pcc: r.pcc });
+    const roster = [...people.values()], P = roster.length, di = new Map(dates.map((d, i) => [d, i])), pi = new Map(roster.map((r, i) => [r.pcc, i]));
     const values = Object.fromEntries(fields.map((f) => [f, new Array(dates.length * P).fill(0)]));
-    for (const r of rows) { const i = di.get(r.date) * P + pi.get(r.prm); for (const f of fields) values[f][i] = r[f]; }
+    for (const r of rows) { const i = di.get(r.date) * P + pi.get(r.pcc); for (const f of fields) values[f][i] = r[f]; }
     return { dates, roster, values };
   }
 
@@ -91,5 +91,5 @@
   const toText = (rows, fields, sep = ",") => [[...KEYS, ...fields].join(sep), ...rows.map((r) => [...KEYS, ...fields].map((k) => (/[",\n\t]/.test(r[k]) ? `"${String(r[k]).replace(/"/g, '""')}"` : r[k])).join(sep))].join("\n");
 
   const api = { KEYS, fromFeed, parse, check, merge, pack, unpack, toText };
-  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PRMLoader = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PCCLoader = api;
 })(typeof window === "undefined" ? globalThis : window);

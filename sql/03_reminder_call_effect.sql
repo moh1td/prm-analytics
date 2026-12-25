@@ -3,6 +3,6 @@
 SELECT city,
        ROUND(100.0 * SUM(rem_conn_done) / SUM(rem_connected), 1) AS came_if_reached_pct,
        ROUND(100.0 * SUM(appt_completed - rem_conn_done) / SUM(rem_created - rem_connected), 1) AS came_if_not_reached_pct
-FROM prm_daily
-WHERE date > date((SELECT MAX(date) FROM prm_daily), '-56 days')
+FROM pcc_daily
+WHERE date > date((SELECT MAX(date) FROM pcc_daily), '-56 days')
 GROUP BY city;

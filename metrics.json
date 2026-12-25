@@ -219,7 +219,7 @@
    ],
    [
     "-",
-    "fu_card_prm"
+    "fu_card_pcc"
    ],
    [
     "-",
@@ -511,12 +511,12 @@
     },
     {
      "indent": 0,
-     "label": "PRM joined the call",
-     "field": "dnj_prm_joined",
+     "label": "PCC joined the call",
+     "field": "dnj_pcc_joined",
      "of": "dnj_appts",
      "target": 100,
      "leak": 0,
-     "meaning": "Missed appointments where the PRM joined to look after the patient."
+     "meaning": "Missed appointments where the PCC joined to look after the patient."
     },
     {
      "indent": 0,
@@ -623,7 +623,7 @@
      "of": "not_purchased",
      "target": null,
      "leak": 0,
-     "meaning": "Left before the PRM could close the purchase."
+     "meaning": "Left before the PCC could close the purchase."
     },
     {
      "indent": 1,
@@ -680,12 +680,12 @@
     },
     {
      "indent": 1,
-     "label": "Given by PRM",
-     "field": "fu_card_prm",
+     "label": "Given by PCC",
+     "field": "fu_card_pcc",
      "of": "fu_card_due",
      "target": null,
      "leak": 0,
-     "meaning": "Cards given by the PRM."
+     "meaning": "Cards given by the PCC."
     },
     {
      "indent": 1,
@@ -721,7 +721,7 @@
      "of": "d0_scheduled",
      "target": 100,
      "leak": 0,
-     "meaning": "Same-day calls the PRM completed."
+     "meaning": "Same-day calls the PCC completed."
     },
     {
      "indent": 1,
@@ -791,7 +791,7 @@
      "of": "appt_completed",
      "target": 100,
      "leak": 0,
-     "meaning": "Patients the PRM asked."
+     "meaning": "Patients the PCC asked."
     },
     {
      "indent": 1,
@@ -845,7 +845,7 @@
      "of": "rev_elig",
      "target": 0,
      "leak": 1,
-     "meaning": "No response recorded by the PRM."
+     "meaning": "No response recorded by the PCC."
     },
     {
      "indent": 1,
@@ -863,7 +863,7 @@
      "of": "appt_completed",
      "target": 0,
      "leak": 1,
-     "meaning": "Patients the PRM did not ask."
+     "meaning": "Patients the PCC did not ask."
     }
    ]
   },
@@ -1066,7 +1066,7 @@
      "of": "task_due",
      "target": null,
      "leak": 0,
-     "meaning": "Tasks the PRM closed."
+     "meaning": "Tasks the PCC closed."
     },
     {
      "indent": 0,
@@ -1110,7 +1110,7 @@
      "of": "att_working",
      "target": null,
      "leak": 0,
-     "meaning": "Working days the PRM came in."
+     "meaning": "Working days the PCC came in."
     },
     {
      "indent": 1,
@@ -1155,7 +1155,7 @@
      "of": null,
      "target": null,
      "leak": 0,
-     "meaning": "The PRM's one day off a week."
+     "meaning": "The PCC's one day off a week."
     }
    ]
   }

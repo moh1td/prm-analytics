@@ -2,7 +2,7 @@
 WITH weekly AS (
   SELECT clinic, date(date, 'weekday 0', '-6 days') AS week,
          100.0 * SUM(appt_completed) / SUM(appt_booked) AS b2d
-  FROM prm_daily
+  FROM pcc_daily
   GROUP BY clinic, week
 ), compared AS (
   SELECT *, LAG(b2d) OVER (PARTITION BY clinic ORDER BY week) AS before,
