@@ -26,14 +26,18 @@
     return !isNaN(t) && t.toISOString().slice(0, 10) === iso ? iso : null;
   }
 
-  /** Text to rows. Returns every problem found, in words a non-technical person can act on. */
+  /** One joined line per sheet row, as the Dashboard feed tab gives them. Blank rows stay, so row numbers match the sheet. */
+  const fromFeed = (lines) => lines.map((l) => (l ? String(l).split("|").map((c) => c.trim()) : null));
+
+  /** Text, or rows already split, to checked rows. Returns every problem found, in words a non-technical person can act on. */
   function parse(text, fields) {
-    const grid = split(text), errors = [], rows = []; let blanks = 0;
-    if (grid.length < 2) return { rows, errors: ["No data rows found. Include the heading row and at least one row under it."], blanks };
+    const grid = Array.isArray(text) ? text : split(text), errors = [], rows = []; let blanks = 0;
+    if (!grid[0] || !grid.slice(1).some(Boolean)) return { rows, errors: ["No data rows found. Include the heading row and at least one row under it."], blanks };
     const head = grid[0].map((h) => h.toLowerCase()), missing = [...KEYS, ...fields].filter((f) => !head.includes(f));
     if (missing.length) return { rows, errors: [`Missing ${missing.length} column${missing.length > 1 ? "s" : ""}: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? " and more" : ""}. Copy the headings from the template.`], blanks };
     const at = Object.fromEntries([...KEYS, ...fields].map((f) => [f, head.indexOf(f)]));
     grid.slice(1).forEach((g, i) => {
+      if (!g) return;
       const r = { date: toDate(g[at.date] || "") }, where = `Row ${i + 2}`;
       if (!r.date) errors.push(`${where}: "${g[at.date] || ""}" is not a date. Use 2026-11-28 or 28/11/2026`);
       for (const k of KEYS.slice(1)) { r[k] = g[at[k]] || ""; if (!r[k]) errors.push(`${where}: ${k} is empty`); }
@@ -86,6 +90,6 @@
   const unpack = (d) => d.dates.flatMap((date, i) => d.roster.map((r, p) => ({ date, ...r, ...Object.fromEntries(Object.entries(d.values).map(([f, v]) => [f, v[i * d.roster.length + p]])) })));
   const toText = (rows, fields, sep = ",") => [[...KEYS, ...fields].join(sep), ...rows.map((r) => [...KEYS, ...fields].map((k) => (/[",\n\t]/.test(r[k]) ? `"${String(r[k]).replace(/"/g, '""')}"` : r[k])).join(sep))].join("\n");
 
-  const api = { KEYS, parse, check, merge, pack, unpack, toText };
+  const api = { KEYS, fromFeed, parse, check, merge, pack, unpack, toText };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PRMLoader = api;
 })(typeof window === "undefined" ? globalThis : window);

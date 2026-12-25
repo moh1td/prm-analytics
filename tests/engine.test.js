@@ -84,3 +84,9 @@ test("bad data is refused with a clear reason", () => {
 });
 
 test("the browser and Python run the same data checks", () => assert.deepEqual(L.check(base, M), []));
+
+test("the sheet's feed tab reads the same as the CSV, and errors name the sheet row", () => {
+  const lines = L.toText(next, F, "|").split("\n"); lines.splice(3, 0, "");                    // a blank row in the middle of the sheet
+  assert.deepEqual(L.parse(L.fromFeed(lines), F).rows, next);
+  const cols = lines[5].split("|"); cols[4] = "abc"; lines[5] = cols.join("|"); assert.match(L.parse(L.fromFeed(lines), F).errors[0], /^Row 6: appt_booked/);
+});

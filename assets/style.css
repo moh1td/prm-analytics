@@ -74,3 +74,6 @@ dialog{border:0;border-radius:14px;padding:18px 20px;width:min(560px,94vw);max-h
 .primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}.primary:disabled{opacity:.4;cursor:default}
 #data h3{margin:16px 0 4px}#data textarea{width:100%;height:110px;margin:8px 0 4px;border:1px solid var(--line);border-radius:7px;background:var(--soft);padding:8px 9px;font-size:13px;white-space:pre;overflow:auto}#data input[type=file]{margin-top:8px;max-width:100%}#data .opt{display:block;padding:3px 0}
 .note{border-radius:8px;padding:10px 12px;margin:10px 0;color:var(--on-tint);font-size:14px;overflow-wrap:anywhere}.note ul{margin:4px 0 0;padding-left:18px}#data .dhead{margin-top:12px}
+#srcNote{margin:14px clamp(14px,2.5vw,32px) -4px}#srcNote:empty{display:none}#srcNote.note{background:var(--panel);color:var(--ink);border:1px solid var(--line)}#srcNote.mid{background:var(--mid-bg);color:var(--on-tint);border-color:transparent}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}#data .row{display:flex;gap:8px;margin-top:12px}[hidden]{display:none!important}
+@media(max-width:1380px){.top{grid-template-columns:1fr}}

@@ -27,10 +27,11 @@ Every one of the 81 line items opens from city to clinic to PRM, by day, week or
 
 ## It runs on live data
 
-The dashboard reads `data/prm_daily.csv` each time it opens and recalculates everything in the browser. Nothing on the page is a fixed picture. There are two ways to update it:
+The dashboard reads `data/prm_daily.csv` each time it opens and recalculates everything in the browser. Nothing on the page is a fixed picture. There are three ways to update it:
 
 1. **In the page.** Click **Update data**, then choose a CSV or paste rows from Google Sheets or Excel. Try it with `data/next_week.csv`: Pearl Square's show-up recovers. These rows stay in your browser only.
 2. **For everyone.** Replace or extend `data/prm_daily.csv` in this repository. The page picks up the new file when it is opened or reloaded, and checks again every five minutes while it is open.
+3. **From a Google Sheet, inside Claude.** Set the sheet in `assets/config.js`. The page reads it with the viewer's own Google connection, checks once a minute whether it changed, and recalculates.
 
 Each update is checked first: headings, dates, whole numbers, duplicates, and that the parts add up. Bad data is refused with the row and the reason. GitHub Actions runs the same checks on every change.
 
@@ -72,7 +73,7 @@ node --test "tests/*.test.js"
 - Reminder calls and show-up are linked in the data, but that does not prove the call causes the visit.
 - The normal range assumes patients behave independently, so it is a guide, not a verdict.
 - Reasons and rows added in the page are saved in that browser. Sharing them across a team would need a database and sign-in.
-- This repository is public, so never put real company or patient data in it.
+- Keep real company or patient data out of this repository.
 
 ## My role
 

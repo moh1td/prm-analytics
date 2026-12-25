@@ -24,11 +24,19 @@
     <button role="tab" data-t="overview">Overview</button><button role="tab" data-t="lines">Line items</button><button role="tab" data-t="compare">Compare PRMs</button><button role="tab" data-t="method">How it works</button>
   </nav>
 </header>
+<div id="srcNote" role="status"></div>
 <main id="main"><p class="muted">Loading the data…</p></main>
 <dialog id="reasons" aria-labelledby="rTitle"><div class="dhead"><h2 id="rTitle">Reasons for yellow and red</h2><button class="btn" id="rClose">Close</button></div><p class="muted" id="rScope"></p><div id="rList"></div></dialog>
 <dialog id="data" aria-labelledby="dTitle">
   <div class="dhead"><h2 id="dTitle">Update data</h2><button class="btn" id="dClose">Close</button></div>
   <p class="muted" id="dNow"></p>
+  <div id="dSheet" hidden>
+    <h3>Google Sheet</h3>
+    <p id="dSheetState"></p>
+    <p class="muted small">Change the Daily data tab, and the dashboard follows within about a minute. If something does not add up, it names the row and keeps the last correct data.</p>
+    <p class="row"><a class="btn primary" id="dOpen" target="_blank" rel="noopener">Open the sheet</a> <button class="btn" id="dRead">Read the sheet now</button></p>
+  </div>
+  <div id="dManual">
   <h3>1. Add rows</h3>
   <p class="muted small">One row for each PRM and day. Choose a CSV file, or copy rows from Google Sheets or Excel with the heading row and paste them.</p>
   <input type="file" id="dFile" accept=".csv,.tsv,.txt" aria-label="Choose a CSV file">
@@ -39,8 +47,10 @@
   <label class="opt"><input type="radio" name="dMode" value="replace"> Replace everything with these rows</label>
   <div id="dResult" role="status"></div>
   <div class="dhead"><button class="btn primary" id="dApply" disabled>Update dashboard</button><button class="btn" id="dReset" hidden>Go back to the original data</button></div>
+  </div>
 </dialog>
 <div id="tip" role="status"></div>
+<script src="assets/config.js"></script>
 <script src="assets/metrics.js"></script>
 <script src="assets/loader.js"></script>
 <script src="assets/engine.js"></script>

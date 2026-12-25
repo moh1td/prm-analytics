@@ -195,14 +195,16 @@
 
   /* ---------- data: the shared CSV, plus rows added in this browser ---------- */
   const FILE = "data/prm_daily.csv", full = (d) => day(d) + " " + d.slice(0, 4), many = (n, s) => `${f0(n)} ${s}${n === 1 ? "" : "s"}`;
+  const CFG = window.PRM_CONFIG?.sheet, clock = (t) => new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  const sheet = { rows: null, at: 0, bad: [], error: "", busy: false, again: false, seen: "", api: null };                 // the live Google Sheet
   let base = [], baseText = null, mine = null, ready = null;     // mine = { replace, rows, at }
   const store = (mode, run) => new Promise((ok) => { try { const o = indexedDB.open("prm-analytics", 1); o.onupgradeneeded = () => o.result.createObjectStore("kv"); o.onerror = () => ok(null); o.onsuccess = () => { try { const r = run(o.result.transaction("kv", mode).objectStore("kv")); r.onsuccess = () => ok(mode === "readonly" ? r.result : true); r.onerror = () => ok(null); } catch (e) { ok(null); } }; } catch (e) { ok(null); } });
-  const current = () => (!mine ? base : mine.replace ? mine.rows : L.merge(base, mine.rows).rows);
+  const current = () => (sheet.rows ? sheet.rows : !mine ? base : mine.replace ? mine.rows : L.merge(base, mine.rows).rows);
 
   function use(rows) {
     E = window.PRMEngine.create(L.pack(rows, F), M); LAST = E.dates.at(-1);
     const s = S.scope; if (!E.roster.some((r) => (!s.city || r.city === s.city) && (!s.clinic || r.clinic === s.clinic) && (!s.prm || r.prm === s.prm))) S.scope = {};
-    $("#asOf").textContent = `Data to ${full(LAST)}${mine ? ", including rows you added" : ", all synthetic"}.`;
+    $("#asOf").textContent = `Data to ${full(LAST)}${sheet.rows ? `, live from Google Sheets. Read at ${clock(sheet.at)}` : mine ? ", including rows you added" : ", all synthetic"}.`;
     draw();
   }
 
@@ -232,7 +234,53 @@
     ready = { replace, rows: p.rows }; $("#dApply").disabled = false;
   }
 
-  $("#dataBtn").onclick = () => { $("#dNow").textContent = `Showing ${full(E.dates[0])} to ${full(LAST)}, ${E.roster.length} PRMs.${mine ? " Includes rows you added." : ""} Rows you add here are kept in this browser only.`; $("#dReset").hidden = !mine; $("#dResult").replaceChildren(); preview(); $("#data").showModal(); };
+  /* ---------- live Google Sheet ---------- */
+  const WHY = { needs_reauth: "Google needs you to sign in again. Reconnect Google Sheets in Claude's settings.", server_not_connected: "Google Sheets is not connected to this Claude account.", consent_required: "This page has not been allowed to read Google Sheets.", approval_required: "This page has not been allowed to read Google Sheets.", not_granted: "This page has not been allowed to read Google Sheets.", tool_error: "Google did not return the sheet. Check that it still exists and that you can open it.", rate_limited: "Google is busy. It will be read again shortly." };
+  function sourceNote() {
+    const el = $("#srcNote"); el.replaceChildren(); el.className = ""; if (!CFG || (!sheet.bad.length && !sheet.error && !(sheet.busy && !sheet.rows))) return;
+    const b = document.createElement("b"), p = document.createElement("span"); el.className = "note " + (sheet.bad.length || sheet.error ? "mid" : "");
+    if (sheet.bad.length && !sheet.error) { b.textContent = `The sheet has ${many(sheet.bad.length, "problem")}, so this is the last correct data. `; p.textContent = sheet.bad.slice(0, 2).join(". ") + (sheet.bad.length > 2 ? `, and ${sheet.bad.length - 2} more.` : "."); }
+    else if (sheet.error) { b.textContent = sheet.rows ? "The sheet could not be read just now. " : "Showing the saved copy, not the live sheet. "; p.textContent = sheet.error; }
+    else p.textContent = "Reading your Google Sheet…";
+    el.append(b, p);
+    if (sheet.error || sheet.bad.length) { const r = document.createElement("button"); r.className = "lk"; r.textContent = "Try again"; r.onclick = () => readSheet(); el.append(" ", r); }
+  }
+  async function cells(range) { const r = await sheet.api.callTool("Google Sheets", "get_values", { spreadsheetId: CFG.id, range: `'${CFG.feed}'!${range}` }, { cache: false }); return (r.payload?.values || []).map((x) => x[0] ?? ""); }
+  /** Read rows a to b. If the answer is too large to pass on, read it in two halves. */
+  async function block(a, b) {
+    try { const v = await cells(`A${a}:A${b}`); while (v.length < b - a + 1) v.push(""); return v; }
+    catch (e) { if (e?.code !== "response_too_large" || b - a < 50) throw e; const m = Math.floor((a + b) / 2); return [...(await block(a, m)), ...(await block(m + 1, b))]; }
+  }
+  async function readSheet() {
+    if (!sheet.api) return; if (sheet.busy) { sheet.again = true; return; }
+    sheet.busy = true; sourceNote();
+    try {
+      const n = Number(String((await cells("B1"))[0]).replace(/,/g, "")) || 0, size = 2000, jobs = [];
+      for (let a = 1; a <= n; a += size) jobs.push(block(a, Math.min(n, a + size - 1)));
+      const p = L.parse(L.fromFeed((await Promise.all(jobs)).flat()), F); sheet.error = ""; sheet.bad = p.errors.length ? p.errors : L.check(p.rows, M);
+      if (!sheet.bad.length) { sheet.rows = p.rows; sheet.at = Date.now(); if (!$("#reasons").open) use(current()); }
+    } catch (e) { sheet.error = WHY[e?.code] || "The sheet could not be reached. It will be tried again."; }
+    sheet.busy = false; sourceNote(); sheetState(); if (sheet.again) { sheet.again = false; readSheet(); }
+  }
+  const sheetState = () => { $("#dSheetState").textContent = sheet.busy ? "Reading the sheet…" : sheet.bad.length && !sheet.error ? `${many(sheet.bad.length, "problem")} to fix: ${sheet.bad.slice(0, 4).join(". ")}` : sheet.error || (sheet.rows ? `Connected. ${f0(sheet.rows.length)} rows, ${full(E.dates[0])} to ${full(LAST)}, read at ${clock(sheet.at)}.` : "Not connected yet."); };
+  async function connectSheet() {
+    if (!CFG || !window.claude?.use) return;
+    sheet.busy = true; sourceNote(); sheet.api = await window.claude.use("mcp"); sheet.busy = false;
+    if (!sheet.api) { sheet.error = "This view cannot use your Google connection."; return sourceNote(); }
+    await readSheet();
+    // Google Drive says when the sheet last changed. That is one small call a minute; the rows are read again only after a change.
+    let watching = false;
+    sheet.api.watchTool("Google Drive", "get_file_metadata", { fileId: CFG.id, excludeContentSnippets: true }, (ev) => {
+      if (ev.type !== "data") { watching = false; return; }
+      watching = true; const t = ev.result.payload?.modifiedTime; if (t && t !== sheet.seen) { const first = !sheet.seen; sheet.seen = t; if (!first) readSheet(); }
+    }, { refetchInterval: 60000 });
+    setInterval(() => { if (!document.hidden && (!watching || sheet.error)) readSheet(); }, 5 * 60 * 1000);
+  }
+  if (CFG) { $("#dataBtn").textContent = "Data source"; $("#dTitle").textContent = "Data source"; $("#dSheet").hidden = false; $("#dManual").hidden = true; $("#dOpen").href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(CFG.id)}/edit`; $("#dRead").onclick = async () => { const go = readSheet(); sheetState(); await go; }; }
+
+  $("#dataBtn").onclick = () => {
+    if (CFG) { $("#dNow").textContent = ""; sheetState(); return $("#data").showModal(); }
+    $("#dNow").textContent = `Showing ${full(E.dates[0])} to ${full(LAST)}, ${E.roster.length} PRMs.${mine ? " Includes rows you added." : ""} Rows you add here are kept in this browser only.`; $("#dReset").hidden = !mine; $("#dResult").replaceChildren(); preview(); $("#data").showModal(); };
   $("#dClose").onclick = () => $("#data").close();
   $("#dText").oninput = preview; $$("[name=dMode]").forEach((r) => (r.onchange = preview));
   $("#dFile").onchange = async (e) => { const f = e.target.files[0]; if (f) { $("#dText").value = await f.text(); preview(); } };
@@ -249,7 +297,7 @@
     [, mine] = await Promise.all([readFile(), store("readonly", (s) => s.get("mine"))]); mine = mine || null;
     if (mine && (mine.rows.some((r) => F.some((f) => typeof r[f] !== "number")) || L.check(current(), M).length)) mine = null;      // saved by an older version, or no longer fits the file
     if (!current().length) { $("#main").innerHTML = "<p>The data could not be loaded. Reload the page to try again.</p>"; return; }
-    use(current());
-    setInterval(async () => { if (!document.hidden && !$("dialog[open]") && (await readFile())) use(current()); }, 5 * 60 * 1000);   // pick up a new CSV while the page is open
+    use(current()); connectSheet();
+    setInterval(async () => { if (!sheet.rows && !document.hidden && !$("dialog[open]") && (await readFile())) use(current()); }, 5 * 60 * 1000);   // pick up a new CSV while the page is open
   })();
 })();
