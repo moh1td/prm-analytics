@@ -1,4 +1,4 @@
-# PCC Analytics
+# PCC Analytics for Health & Wellness Co.
 
 A performance dashboard for Patient Care Coordinators (PCCs), who run the front desk of a clinic. It shows where patients are lost between booking and follow-up, whether a change is real, and whether to fix a person, a clinic or a process.
 
@@ -6,7 +6,7 @@ A performance dashboard for Patient Care Coordinators (PCCs), who run the front 
 
 [![Overview](docs/overview.png)](https://moh1td.github.io/pcc-analytics/)
 
-**Everything here is synthetic.** "Samplecare Clinics", its staff and all numbers are invented. Targets and weights are illustrative. No employer or patient data is used.
+**Everything here is synthetic.** Health & Wellness Co. is a placeholder name. The clinics, staff and all numbers are invented. Targets and weights are illustrative. No employer or patient data is used.
 
 ## The problem
 
