@@ -2,7 +2,9 @@
 
 A performance dashboard for clinic front-desk teams. It shows where patients are lost between booking and follow-up, whether a change is real, and whether to fix a person, a clinic or a process.
 
-![Overview](docs/overview.png)
+**[Open the live dashboard](https://moh1td.github.io/prm-analytics/)**
+
+[![Overview](docs/overview.png)](https://moh1td.github.io/prm-analytics/)
 
 **Everything here is synthetic.** "Samplecare Clinics", its staff and all numbers are invented. Targets and weights are illustrative. No employer or patient data is used.
 

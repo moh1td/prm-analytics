@@ -3,7 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PRM Analytics</title>
+<title>PRM Analytics by Mohit Diwakar</title>
+<meta name="author" content="Mohit Diwakar">
+<meta property="og:title" content="PRM Analytics by Mohit Diwakar">
+<meta property="og:description" content="A clinic performance dashboard: 12 KPIs, control charts, root-cause breakdown and a fair scorecard. Synthetic data.">
+<meta property="og:image" content="https://moh1td.github.io/prm-analytics/docs/overview.png">
+<meta property="og:url" content="https://moh1td.github.io/prm-analytics/">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="claude:search" content="A clinic front-desk performance dashboard on synthetic data. Shows 12 KPIs from booking to review coloured green, yellow and red, a control chart, a breakdown of what moved each number, an action list, 81 line items that open from city to clinic to person, and a scorecard out of 100.">
 <meta name="description" content="Clinic performance dashboard: 12 KPIs from booking to review, control charts, root-cause breakdown and a fair PRM score. Synthetic data.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap">
@@ -11,7 +17,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><h1>PRM Analytics</h1><p>Samplecare Clinics, a fictional chain. <span id="asOf"></span></p></div>
+  <div class="brand"><h1>PRM Analytics</h1><p>Designed by <a href="https://github.com/moh1td" target="_blank" rel="noopener">Mohit Diwakar</a>. Samplecare Clinics, a fictional chain. <span id="asOf"></span></p></div>
   <div class="filters">
     <div class="seg" id="gran" role="group" aria-label="Period"><button data-g="D">Day</button><button data-g="W">Week</button><button data-g="M">Month</button></div>
     <label>City <select id="city"></select></label>
@@ -26,6 +32,7 @@
 </header>
 <div id="srcNote" role="status"></div>
 <main id="main"><p class="muted">Loading the data…</p></main>
+<footer class="foot"><p><b>Designed by Mohit Diwakar</b>, a program manager in clinic operations. He defined the problem, the KPIs, the line items, the colour rules and the diagnosis logic. The code was written with AI assistance.</p><p><a href="https://github.com/moh1td" target="_blank" rel="noopener">GitHub profile</a> <a href="https://github.com/moh1td/prm-analytics" target="_blank" rel="noopener">Code and method</a></p></footer>
 <dialog id="reasons" aria-labelledby="rTitle"><div class="dhead"><h2 id="rTitle">Reasons for yellow and red</h2><button class="btn" id="rClose">Close</button></div><p class="muted" id="rScope"></p><div id="rList"></div></dialog>
 <dialog id="data" aria-labelledby="dTitle">
   <div class="dhead"><h2 id="dTitle">Update data</h2><button class="btn" id="dClose">Close</button></div>
